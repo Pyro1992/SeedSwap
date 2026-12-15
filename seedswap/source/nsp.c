@@ -9,6 +9,7 @@
 
 #include "nup.h"
 #include "util.h"
+#include "vfs_raw.h"
 
 static bool ends_with(const char *s, const char *suffix) {
     size_t a = strlen(s), b = strlen(suffix);
@@ -119,6 +120,64 @@ static int cmp_nsp(const void *a, const void *b) {
 
 void nsp_sort(NspInfo *out, int count) { qsort(out, (size_t)count, sizeof(NspInfo), cmp_nsp); }
 
+// (games folder) A NUP in parts whose names have no dump ending, as nx2-flow also takes them: the game's folder of
+// nameless parts ("Elden Ring/00", "01", ...) or parts named "<name>.01", "<name>.02", ... (from 00 or 01, two or
+// three digits). vfs_split.c opens both under SD:/games. Listed only when the first bytes are a NUP.
+static void add_bare_nup(const char *path, const char *shown, NspInfo **out, int *cap, int *count) {
+    for (int i = 0; i < *count; i++)
+        if (!strcmp((*out)[i].path, path)) return;
+    VfsFile *f = vfs_open(VFS_SD, path, false);
+    if (!f) return;
+    uint8_t magic[4] = {0};
+    size_t got = 0;
+    const bool nup = vfs_read(f, 0, magic, sizeof(magic), &got) == 0 && got == 4 && !memcmp(magic, "NUP\x01", 4);
+    const int64_t size = vfs_size(f);
+    vfs_close(f);
+    if (!nup) return;
+    NspInfo n;
+    memset(&n, 0, sizeof(n));
+    snprintf(n.file, sizeof(n.file), "%s.nup", shown);
+    snprintf(n.container, sizeof(n.container), ".nup");
+    snprintf(n.path, sizeof(n.path), "%s", path);
+    n.size = size;
+    parse_file_name(&n);
+    nsp_inspect(&n);
+    if (grow(out, cap, *count + 1, sizeof(NspInfo))) (*out)[(*count)++] = n;
+}
+
+static bool bare_part(const char *name, size_t *base_len, int *num) {
+    const size_t l = strlen(name);
+    size_t d = 0;
+    while (d < l && isdigit((unsigned char)name[l - 1 - d])) d++;
+    if (d < 2 || d > 3 || d + 2 > l || name[l - 1 - d] != '.') return false;
+    *base_len = l - d - 1;
+    *num = atoi(name + l - d);
+    char base[256];
+    snprintf(base, sizeof(base), "%.*s", (int)*base_len, name);
+    return !nsp_is_dump(base);  // ("Game.nup.01": scan_dir lists those)
+}
+
+static void scan_bare_parts(const char *dir, const char *dir_name, NspInfo **out, int *cap, int *count) {
+    VfsEntry *e;
+    int k;
+    if (pvfs_list(VFS_SD, dir, &e, &k) != 0) return;
+    for (int i = 0; i < k; i++) {
+        if (e[i].is_dir) continue;
+        if (!strcmp(e[i].name, "00")) {
+            add_bare_nup(dir, dir_name, out, cap, count);
+            continue;
+        }
+        size_t bl;
+        int num;
+        if (!bare_part(e[i].name, &bl, &num) || num > 1) continue;
+        char path[320], shown[256];
+        snprintf(shown, sizeof(shown), "%.*s", (int)bl, e[i].name);
+        snprintf(path, sizeof(path), "%s/%s", dir, shown);
+        add_bare_nup(path, shown, out, cap, count);
+    }
+    free(e);
+}
+
 int nsp_scan(NspInfo **out, int *cap) {
     int count = 0;
     scan_dir(NSP_DIR, out, cap, &count);
@@ -132,6 +191,7 @@ int nsp_scan(NspInfo **out, int *cap) {
                 char sub[300];
                 snprintf(sub, sizeof(sub), "/games/%s", e[i].name);
                 scan_dir(sub, out, cap, &count);
+                scan_bare_parts(sub, e[i].name, out, cap, &count);
             }
             free(e);
         }

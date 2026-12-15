@@ -56,6 +56,11 @@ static bool parts_folder_name(const char *path) {
 
 static int parts_kind(const char *path) { return parts_folder_name(path) ? K_DIR : K_SIB; }
 
+// (games folder) Dumps kept as nx2-flow keeps them under SD:/games: a game's folder of nameless parts ("00", "01",
+// ...) and parts named without a dump ending ("Game.01", "Game.02", ...). Only there, so that no other folder or file
+// of the card is taken for a dump; nsp.c checks that their first bytes are a NUP before it lists them.
+static bool games_path(const char *path) { return !strncmp(path, "/games/", 7); }
+
 typedef struct { char form; int start, width; } AltWay;
 static const AltWay ALT[] = {
     {'n', 1, 3}, {'n', 0, 3}, {'n', 1, 2}, {'n', 0, 1}, {'n', 1, 1}, {'n', 0, 4}, {'n', 1, 4}, {'w', 1, 0},
@@ -122,7 +127,11 @@ static int lookup(VfsRoot r, const char *path, int *kind, int *n, int64_t **size
             t = 0;
             goto done;
         }
-        if (!parts_folder_name(path)) return 1;
+        if (!parts_folder_name(path)) {
+            char first[1024];
+            snprintf(first, sizeof(first), "%s/00", path);
+            if (!games_path(path) || !raw_file(r, first, NULL)) return 1;
+        }
         *kind = K_DIR;
     } else {
         *kind = K_SIB;
@@ -141,7 +150,7 @@ static int lookup(VfsRoot r, const char *path, int *kind, int *n, int64_t **size
         t = 1;
         goto done;
     }
-    if (!dump_name(path)) goto done;
+    if (!dump_name(path) && !games_path(path)) goto done;
     for (int w = 0; ok && t < 0 && w < ALT_N; w++) {
         int c = 0;
         for (; ok; c++) {
