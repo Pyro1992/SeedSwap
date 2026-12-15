@@ -122,6 +122,20 @@ void nsp_sort(NspInfo *out, int count) { qsort(out, (size_t)count, sizeof(NspInf
 int nsp_scan(NspInfo **out, int *cap) {
     int count = 0;
     scan_dir(NSP_DIR, out, cap, &count);
+    scan_dir("/games", out, cap, &count);
+    {  // (one folder per game in SD:/games, as nx2-flow keeps them: "games/<name> [<id>]/<name>.nup.00", ...)
+        VfsEntry *e;
+        int k;
+        if (vfs_list(VFS_SD, "/games", &e, &k) == 0) {
+            for (int i = 0; i < k; i++) {
+                if (!e[i].is_dir) continue;
+                char sub[300];
+                snprintf(sub, sizeof(sub), "/games/%s", e[i].name);
+                scan_dir(sub, out, cap, &count);
+            }
+            free(e);
+        }
+    }
     scan_dir("/", out, cap, &count);
     if (count) nsp_sort(*out, count);
     return count;

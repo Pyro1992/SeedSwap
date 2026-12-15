@@ -39,7 +39,9 @@ Start kaiHEN every time you turn the console on.
 1. Copy your `prod.keys` to `SD:/switch/prod.keys`.
 2. Copy your dumps to `SD:/switch/seedswap/nsp/`, with their updates and DLC. SeedSwap reads `.nsp`,
    `.nsz`, `.xci`, `.xcz` and `.nup`. On a FAT32 card, a dump over 4 GB can be a split folder
-   (`game.nsp/00`, `01`, ...).
+   (`game.nsp/00`, `01`, ...) or split files next to each other (`game.nup.00`, `game.nup.01`, ...).
+   SeedSwap also finds dumps in `SD:/games/` and in one folder per game under it, as nx2-flow keeps them
+   (`SD:/games/<name> [<title id>]/<name>.nup.00`, ...).
 3. In SeedSwap, open **Convert**, pick the game and press **A**. Its update goes in too.
    - To add a DLC, pick it and press **A**. A game can have up to 100. Press A again to remove one.
    - To add all of a game's DLC at once, pick one of its DLC, press **A**, then **X**. Afterwards
